@@ -441,12 +441,20 @@ def clear_offset(path):
 # Pair extraction (for transcript-extract.py compatibility)
 # ============================================================================
 
-def get_new_pairs(filepath, start_offset=0):
+_TASK_NOTIFICATION_RE = re.compile(r'^<task-notification(?=[\s>/])')
+
+
+def get_new_pairs(filepath, start_offset=0, anchor_notifications=False):
     """Read file from offset, extract all user->assistant pairs.
 
     Returns (pairs_list, new_offset) where pairs_list is [(user_msg, asst_msg), ...].
     Walks up parent chain to find real user messages.
     Groups consecutive assistant responses to same user question.
+
+    anchor_notifications: a <task-notification> also anchors a pair. In an
+    autonomous /goal session nearly every prompt is one (2026-12-02: 84 of 85
+    prompts, 177 text turns, 1 pair), so without this the session's work is
+    invisible to memory_sweep. Off by default for the other callers.
     """
     messages = []
     uuid_map = {}
@@ -495,7 +503,9 @@ def get_new_pairs(filepath, start_offset=0):
                 return None
             if (node['type'] == 'user' and node['content']
                     and not node['is_meta']
-                    and not _is_machine_user_text(node['content'])):
+                    and (not _is_machine_user_text(node['content'])
+                         or (anchor_notifications and _TASK_NOTIFICATION_RE
+                             .match(node['content'])))):
                 return node
             uuid = node.get('parent')
         return None
